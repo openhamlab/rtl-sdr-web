@@ -1,0 +1,14 @@
+const {readFileSync}=require('node:fs');
+const vm=require('node:vm');
+const assert=require('node:assert/strict');
+let Processor;
+const context={AudioWorkletProcessor:class{constructor(){this.port={postMessage(){}};}},registerProcessor:(_name,type)=>{Processor=type;},Float32Array};
+vm.runInNewContext(readFileSync(require('node:path').join(__dirname,'../web-server/web/audio-worklet.js'),'utf8'),context);
+const p=new Processor(),output=new Float32Array(128);
+assert.equal(p.process([],[[output]]),true);assert.ok(output.every(x=>x===0));
+p.port.onmessage({data:{samples:new Array(4800).fill(16384)}});
+p.process([],[[output]]);assert.ok(output.every(x=>x===.5));
+for(let i=0;i<20;i++)p.port.onmessage({data:{samples:new Array(2400).fill(1000)}});
+assert.ok(p.count<=14400,'latency must remain bounded');
+p.port.onmessage({data:{reset:true}});p.process([],[[output]]);assert.ok(output.every(x=>x===0));assert.equal(p.count,0);
+console.log('AudioWorklet buffer, underrun, overflow, and reset checks passed.');

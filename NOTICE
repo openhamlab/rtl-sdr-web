@@ -1,0 +1,53 @@
+RTL-SDR Rust
+Rust translation and new receiver/web implementation: 2026 rtl-sdr-rust contributors.
+SPDX-License-Identifier: GPL-2.0-or-later
+
+Based on RTL-SDR Blog:
+  https://github.com/rtlsdrblog/rtl-sdr-blog
+which is based on Osmocom RTL-SDR:
+  https://osmocom.org/projects/rtl-sdr/wiki
+
+The rtl-sdr-blog checkout was used as the porting reference.
+Relevant upstream copyright holders include:
+  Steve Markgraf (RTL2832U driver and utilities)
+  Dimitri Stolnikov (RTL2832U driver)
+  Mauro Carvalho Chehab (Rafael Micro tuner driver)
+  Hans-Frieder Vogt and Fitipower Integrated Technology Inc (FC0012/FC0013)
+  Harald Welte, Sylvain Munaut, and Hoernchen (Elonics E4000)
+  FCI/Terratec kernel driver contributors (FC2580; retained upstream provenance)
+  Hoernchen, Kyle Keen, Youssef Touil, Ian Gilmour (ADS-B utility)
+  Kyle Keen, Elias Oenal, Hoernchen (rtl_fm, rtl_power, convenience routines)
+  Michael Tatarinov (rtl_test)
+  RTL-SDR Blog contributors (Blog hardware adaptations)
+
+The Rafael Micro driver derives from the Linux kernel R820T driver.
+Ported register sequences, lookup tables, hardware behavior, USB IDs, and
+ADS-B framing retain their upstream GPL-2.0-or-later terms and attribution.
+Changes include Rust types and error propagation, validated input/bounds,
+direct Linux USB access, streaming DSP, a framed network protocol, and a
+separate browser gateway. See source headers for file-specific attribution.
+
+The c-api/include public headers are copied from rtl-sdr-blog with their
+original notices. The optional tests/upstream/*_oracle.c files are only test
+adapters: they compile external original sources for comparison and are never
+linked into the Rust implementation. The C ABI library itself is Rust.
+
+Linux usbfs ABI definitions follow linux/usbdevice_fs.h, which is distributed
+as GPL-2.0+ WITH Linux-syscall-note. Windows (SetupAPI, WinUSB) and macOS
+(IOKit, CoreFoundation) declarations describe those operating systems' public
+ABIs. No kernel or libusb implementation is included.
+
+Web server (web-server/, the rtl-sdr-web program) is GPL-3.0-or-later.
+It contains no code derived from upstream. It links the LAME MP3 encoder
+(https://lame.sourceforge.io/, LGPL-2.0-or-later, by the LAME project
+developers) through the mp3lame-encoder and mp3lame-sys crates (LGPL-3.0),
+which compile LAME from source, and depends on sync_wrapper (Apache-2.0).
+Both licenses are compatible with GPL version 3 but not with version 2, so
+the rtl-sdr-web program as a whole is distributed under GPL-3.0-or-later.
+Everything else in this repository remains GPL-2.0-or-later.
+
+The complete GNU GPL version 2 text is included in LICENSE, and version 3 in
+LICENSE-GPL-3.0. Distributed modified binaries must be accompanied by
+corresponding source or another source-provision mechanism permitted by the
+applicable license, including the build files needed to produce them. Cargo
+dependencies retain their own licenses.

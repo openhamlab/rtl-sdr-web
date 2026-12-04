@@ -1,0 +1,20 @@
+[package]
+name = "rtl-sdr-web"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "Independent browser gateway for the RTL-SDR receiver service"
+
+[dependencies]
+anyhow = "1"
+axum = { version = "0.8", features = ["ws"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "signal", "fs"] }
+futures-util = { version = "0.3", features = ["sink"] }
+serde_json = "1"
+rtl-sdr-protocol = { path = "../crates/protocol" }
+mp3lame-encoder = "0.3"
+serde = { version = "1.0.229", features = ["derive"] }
+
+[dev-dependencies]
+tokio-tungstenite = "0.26"
+tower = { version = "0.5", features = ["util"] }

@@ -1,0 +1,3 @@
+fn main() {
+    std::process::exit(rtl_sdr_rust::tools::power::main(std::env::args().collect()))
+}
