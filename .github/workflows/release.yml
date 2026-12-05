@@ -59,7 +59,8 @@ jobs:
         shell: bash
         run: |
           if [ "$GITHUB_REF_TYPE" = tag ]; then version="$GITHUB_REF_NAME"; else version="dev-${GITHUB_SHA::7}"; fi
-          name="rtl-sdr-web-$version-${{ matrix.target }}"
+          platform="${{ matrix.target }}"
+          name="rtl-sdr-web-$version-${platform/unknown-linux/linux}"
           out="target/${{ matrix.target }}/release"
           mkdir -p "dist/$name/lib" "dist/$name/include"
           case "${{ matrix.target }}" in *windows*) exe=.exe ;; *) exe= ;; esac

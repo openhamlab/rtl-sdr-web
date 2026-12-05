@@ -30,7 +30,27 @@ RTL-SDR-Web by OpenHamLab is an open-source radio console with live spectrum, wa
 | 🧩 **C Library** | ✅ Done | Drop-in `librtlsdr` with all 46 public API functions |
 | 🎧 **FM Stereo and RDS** | ❌ Not yet | FM audio is mono |
 
-## 🛠️ Usage
+## 📦 Usage
+
+Download the archive for your platform from the [latest release](https://github.com/openhamlab/rtl-sdr-web/releases/latest), extract it, and start the receiver and the web server:
+
+```sh
+tar -xzf rtl-sdr-web-v0.1.0-x86_64-linux-gnu.tar.gz
+cd rtl-sdr-web-v0.1.0-x86_64-linux-gnu
+./rtl-sdr list
+./rtl-sdr serve --device 0 --frequency 100M
+./rtl-sdr-web --receiver 127.0.0.1:7355
+```
+
+Run the receiver and web server in separate terminals, then open http://127.0.0.1:8090 and press **Start audio**. To use it from a phone on your LAN, add `--listen 0.0.0.0:8090` to `rtl-sdr-web` and open `http://<this machine's IP>:8090`.
+
+- **Linux:** to use the dongle without root, install the included udev rules and reconnect it: `sudo cp rtl-sdr.rules /etc/udev/rules.d/ && sudo udevadm control --reload-rules`
+- **Windows:** install the WinUSB driver for the dongle with [Zadig](https://zadig.akeo.ie/), then run `rtl-sdr.exe` and `rtl-sdr-web.exe`.
+- **macOS:** the binaries are not signed; clear the download quarantine first with `xattr -dr com.apple.quarantine .` inside the extracted folder.
+
+Windows and macOS builds have not yet been tested with real hardware. Each release also includes the classic `rtl_*` tools, the `librtlsdr` C library with headers, and a `SHA256SUMS` file.
+
+## 🛠️ Build from Source
 
 Install Rust with [rustup](https://rustup.rs/), then build:
 
@@ -38,15 +58,13 @@ Install Rust with [rustup](https://rustup.rs/), then build:
 cargo build --release --workspace --locked
 ```
 
-Then start the receiver with your RTL-SDR dongle, and the web server:
+The programs are in `target/release`; start them the same way as above:
 
 ```sh
 ./target/release/rtl-sdr list
 ./target/release/rtl-sdr serve --device 0 --frequency 100M
 ./target/release/rtl-sdr-web --receiver 127.0.0.1:7355
 ```
-
-Run the receiver and web server in separate terminals, then open http://127.0.0.1:8090 and press **Start audio**. To use it from a phone on your LAN, add `--listen 0.0.0.0:8090` to `rtl-sdr-web` and open `http://<this machine's IP>:8090`.
 
 More in the docs: [browser console](docs/web.md), [command-line tools](docs/cli.md), [hardware support](docs/hardware.md), [architecture](docs/architecture.md), and [building and testing](docs/development.md).
 
