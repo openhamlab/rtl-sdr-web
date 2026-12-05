@@ -1,0 +1,105 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-22.04
+            test: true
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-22.04-arm
+            test: true
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+          - target: aarch64-apple-darwin
+            os: macos-latest
+          - target: x86_64-apple-darwin
+            os: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        shell: bash
+        run: |
+          rustup toolchain install --profile minimal
+          rustup target add ${{ matrix.target }}
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ matrix.target }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+
+      - name: Test
+        if: matrix.test
+        shell: bash
+        run: cargo test --workspace --locked --target ${{ matrix.target }}
+
+      - name: Build
+        shell: bash
+        run: cargo build --release --workspace --locked --target ${{ matrix.target }}
+
+      - name: Package
+        shell: bash
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then version="$GITHUB_REF_NAME"; else version="dev-${GITHUB_SHA::7}"; fi
+          name="rtl-sdr-web-$version-${{ matrix.target }}"
+          out="target/${{ matrix.target }}/release"
+          mkdir -p "dist/$name/lib" "dist/$name/include"
+          case "${{ matrix.target }}" in *windows*) exe=.exe ;; *) exe= ;; esac
+          for bin in rtl-sdr rtl-sdr-web rtl_sdr rtl_tcp rtl_test rtl_fm rtl_power rtl_adsb rtl_eeprom rtl_biast; do
+            cp "$out/$bin$exe" "dist/$name/"
+          done
+          for lib in librtlsdr.so librtlsdr.dylib librtlsdr.a rtlsdr.dll rtlsdr.dll.lib rtlsdr.lib; do
+            if [ -f "$out/$lib" ]; then cp "$out/$lib" "dist/$name/lib/"; fi
+          done
+          cp c-api/include/*.h "dist/$name/include/"
+          cp README.md LICENSE LICENSE-GPL-3.0 NOTICE "dist/$name/"
+          case "${{ matrix.target }}" in *linux*) cp rtl-sdr.rules "dist/$name/" ;; esac
+          cd dist
+          case "${{ matrix.target }}" in
+            *windows*) 7z a -tzip "$name.zip" "$name" > /dev/null ;;
+            *) tar -czf "$name.tar.gz" "$name" ;;
+          esac
+          rm -rf "$name"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: dist/*
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        run: cd dist && sha256sum * > SHA256SUMS
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
