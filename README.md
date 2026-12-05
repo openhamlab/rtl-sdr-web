@@ -15,7 +15,7 @@ RTL-SDR-Web by OpenHamLab is an open-source radio console with live spectrum, wa
 
 | Feature | Status | Notes |
 |----------|---------|-------|
-| 🔋 **Remote Stop and Start** | ✅ Done | Stop the receiver from the browser to close the USB dongle and keep it from running hot; start it again with one click |
+| 🔋 **Remote Stop and Start** | ✅ Done | Stop the receiver from the browser to close the USB dongle, keeping it cool and saving power; start it again with one click |
 | 📱 **Phone Playback** | ✅ Done | Audio keeps playing with the screen locked (MP3, or HLS on Safari) |
 | 📻 **Browser Radio Console** | ✅ Done | Live spectrum and scrolling waterfall with click, drag, scroll, and pinch tuning |
 | 🎛️ **Demodulation** | ✅ Done | WFM, NFM, AM, USB, and LSB; 48 kHz mono audio with WFM de-emphasis |

@@ -776,7 +776,7 @@ mod tests {
         assert_eq!(gains[28], 496);
         assert_eq!(rtlsdr_set_tuner_gain(dev, 280), 0);
         assert_eq!(rtlsdr_get_tuner_gain(dev), 280);
-        let mut strings = [0_i8; 256];
+        let mut strings: [c_char; 256] = [0; 256];
         unsafe {
             assert_eq!(
                 rtlsdr_get_usb_strings(dev, strings.as_mut_ptr(), ptr::null_mut(), ptr::null_mut()),
