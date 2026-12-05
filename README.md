@@ -4,10 +4,12 @@
 
 RTL-SDR-Web by OpenHamLab is an open-source radio console with live spectrum, waterfall, tuning, and audio on desktop and phone. It ships a native Rust RTL-SDR driver and drop-in replacements for the classic `rtl_*` tools.
 
-<p>
-  <img src="docs/images/desktop.webp" alt="Radio console on a desktop browser" width="640">
-  <img src="docs/images/mobile.webp" alt="Radio console on a phone" width="180">
-</p>
+<table>
+  <tr>
+    <td><img src="docs/images/desktop.webp" alt="Radio console on a desktop browser" width="640"></td>
+    <td><img src="docs/images/mobile.webp" alt="Radio console on a phone" width="131"></td>
+  </tr>
+</table>
 
 ## 🚀 Features
 
