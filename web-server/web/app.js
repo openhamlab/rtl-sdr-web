@@ -84,7 +84,7 @@ function selectBandwidth(){
 }
 function selectValue(id,value){const el=$(id),text=String(value);if(![...el.options].some(o=>o.value===text))el.add(new Option(text,text));el.value=text;}
 function syncControls(){
-  if(document.activeElement!==$('frequency'))$('frequency').value=mhz(settings.tune_hz);
+  if(document.activeElement!==$('frequency'))$('frequency').value=(settings.tune_hz/1e6).toFixed(6).replace(/(\.\d\d\d*?)0+$/,'$1');
   fitFrequency();
   selectValue('mode',settings.mode);selectBandwidth();selectValue('sample-rate',settings.sample_rate);selectValue('gain',settings.gain===null?'auto':settings.gain);
   $('ppm').value=settings.ppm;$('bias').checked=settings.bias_tee;$('squelch').value=settings.squelch_db;
@@ -188,7 +188,13 @@ function setBandwidth(hz){
   settings.bandwidth=Math.max(1000,Math.min(maxBandwidth(),Math.round(hz/100)*100));
   keepChannelInBand();queueSettings();
 }
-$('tuning-form').addEventListener('submit',event=>{event.preventDefault();const hz=Number($('frequency').value)*1e6;if(Number.isFinite(hz))tune(hz);});
+function formatFrequency(){
+  const input=$('frequency'),value=Number(input.value);
+  if(input.value===''||!Number.isFinite(value))return;
+  input.value=value.toFixed(Math.min(6,Math.max(2,input.value.split('.')[1]?.length||0)));fitFrequency();
+}
+$('frequency').addEventListener('blur',formatFrequency);
+$('tuning-form').addEventListener('submit',event=>{event.preventDefault();formatFrequency();const hz=Number($('frequency').value)*1e6;if(Number.isFinite(hz))tune(hz);});
 $('auto-mode').checked=localStorage.getItem('rtl-auto-mode')!=='off';
 $('auto-mode').addEventListener('change',()=>localStorage.setItem('rtl-auto-mode',$('auto-mode').checked?'on':'off'));
 $('mode').addEventListener('change',()=>{settings.mode=$('mode').value;settings.bandwidth=bandwidths[settings.mode];queueSettings();});
@@ -500,7 +506,11 @@ $('preset-form').addEventListener('submit',async event=>{
   if(await presetRequest('/presets',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,...channel})}))$('preset-name').value='';
 });
 $('audio').addEventListener('click',toggleAudio);
-function fitFrequency(){$('frequency').style.width=`calc(${Math.max(4,$('frequency').value.length)+0.1}ch + var(--frame))`;}
+function fitFrequency(){
+  const input=$('frequency'),[whole,fraction]=input.value.split('.');
+  if(fraction?.length>6)input.value=`${whole}.${fraction.slice(0,6)}`;
+  $('frequency-ghost').textContent=`${'8'.repeat(Math.max(4,whole.length))}.${'8'.repeat(Math.min(6,Math.max(2,fraction?.length||0)))}`;
+}
 $('frequency').addEventListener('input',fitFrequency);
 new ResizeObserver(resize).observe($('spectrum'));
 setInterval(()=>{if(connected&&running&&lastFrame&&performance.now()-lastFrame>4000)notice('Receiver connected, waiting for samples…');},2000);

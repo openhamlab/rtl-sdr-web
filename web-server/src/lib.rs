@@ -223,6 +223,7 @@ pub fn app(gateway: Arc<Gateway>) -> Router {
         .route("/app.js",get(||async {asset("text/javascript; charset=utf-8",include_str!("../web/app.js"))}))
         .route("/style.css",get(||async {asset("text/css; charset=utf-8",include_str!("../web/style.css"))}))
         .route("/audio-worklet.js",get(||async {asset("text/javascript; charset=utf-8",include_str!("../web/audio-worklet.js"))}))
+        .route("/fonts/dseg7.woff2",get(||async {([(header::CONTENT_TYPE,"font/woff2")],include_bytes!("../web/fonts/DSEG7Classic-Regular.woff2").as_slice())}))
         .route("/images/logo.svg",get(||async {asset("image/svg+xml",include_str!("../web/images/logo.svg"))}))
         .route("/audio.mp3",get(audio::mp3_stream)).route("/live.m3u8",get(audio::hls_playlist)).route("/live/{segment}",get(audio::hls_segment)).route("/presets",get(config::list_presets).post(config::save_preset)).route("/presets/{name}",axum::routing::put(config::update_preset).delete(config::delete_preset)).route("/health",get(health)).route("/ws",get(upgrade)).with_state(gateway)
         .layer(axum::middleware::map_response(|mut response:Response|async move {

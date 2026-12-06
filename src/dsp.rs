@@ -168,8 +168,9 @@ pub struct Demodulator {
     previous_audio: f32,
     level: f32,
     agc: f32,
-    agc_attack: f32,
     agc_decay: f32,
+    primed: bool,
+    fade: f32,
 }
 impl Demodulator {
     pub fn new(settings: Settings) -> Self {
@@ -217,17 +218,17 @@ impl Demodulator {
             previous_audio: 0.,
             level: 0.,
             agc: 0.,
-            agc_attack: 1. - (-1. / (rate * 0.005)).exp(),
             agc_decay: 1. - (-1. / (rate * 0.5)).exp(),
+            primed: false,
+            fade: 0.,
         }
     }
     fn track_level(&mut self, envelope: f32) {
-        let rate = if envelope > self.agc {
-            self.agc_attack
+        if envelope > self.agc {
+            self.agc = envelope;
         } else {
-            self.agc_decay
-        };
-        self.agc += rate * (envelope - self.agc);
+            self.agc += self.agc_decay * (envelope - self.agc);
+        }
     }
     pub fn process(&mut self, iq: &[Complex]) -> Vec<i16> {
         let mut output = Vec::with_capacity(
@@ -255,6 +256,9 @@ impl Demodulator {
                 continue;
             }
             let value = self.channel.push(value).unwrap();
+            if !self.primed {
+                self.previous = value;
+            }
             self.level = 0.999 * self.level + 0.001 * value.power();
             let mut audio = match self.settings.mode {
                 Mode::Wbfm | Mode::Fm => {
@@ -284,6 +288,10 @@ impl Demodulator {
                     restored.re / self.agc.max(1e-6) * 0.5
                 }
             };
+            if !self.primed {
+                self.dc_input = audio;
+                self.primed = true;
+            }
             // A 30 Hz DC blocker, independent of channel sample rate.
             let pole = (-TAU * 30. / self.channel_rate).exp();
             let high = audio - self.dc_input + pole * self.dc_output;
@@ -300,7 +308,9 @@ impl Demodulator {
             while self.resample_phase >= f64::from(self.channel_rate) {
                 self.resample_phase -= f64::from(self.channel_rate);
                 let fraction = (1. - self.resample_phase / f64::from(AUDIO_RATE)) as f32;
-                let interpolated = self.previous_audio + (audio - self.previous_audio) * fraction;
+                let interpolated = (self.previous_audio + (audio - self.previous_audio) * fraction)
+                    * self.fade;
+                self.fade = (self.fade + 1. / (AUDIO_RATE as f32 * 0.02)).min(1.);
                 let audible = 10. * self.level.max(1e-12).log10() >= self.settings.squelch_db;
                 output.push(if audible {
                     (interpolated.clamp(-1., 1.) * 30_000.) as i16
@@ -478,6 +488,38 @@ mod tests {
             let rms = (audio.iter().map(|&v| f64::from(v).powi(2)).sum::<f64>() / audio.len() as f64).sqrt();
             assert!(rms > 4000., "{mode:?}: rms {rms}");
             assert!(audio.iter().all(|&v| v.unsigned_abs() < 32000), "{mode:?}: clipping");
+        }
+    }
+    #[test]
+    fn retuning_starts_without_a_pop() {
+        for mode in [Mode::Wbfm, Mode::Fm, Mode::Am, Mode::Usb, Mode::Lsb] {
+            let settings = Settings {
+                mode,
+                bandwidth: match mode {
+                    Mode::Wbfm => 180000,
+                    Mode::Fm => 15000,
+                    Mode::Am => 12000,
+                    _ => 3000,
+                },
+                ..Settings::default()
+            };
+            let mut generator = Simulator::default();
+            let mut demod = Demodulator::new(settings.clone());
+            let mut output = Vec::new();
+            for _ in 0..24 {
+                let weak: Vec<_> = generator
+                    .generate(&settings, 8192)
+                    .into_iter()
+                    .map(|v| Complex::new(v.re * 0.01, v.im * 0.01))
+                    .collect();
+                output.extend(demod.process(&weak));
+            }
+            let start = AUDIO_RATE as usize / 20;
+            let peak = |audio: &[i16]| audio.iter().map(|v| v.unsigned_abs()).max().unwrap();
+            let steady = peak(&output[output.len() / 2..]);
+            let opening = peak(&output[..start]);
+            assert!(opening <= steady + steady / 5, "{mode:?}: opening peak {opening}, steady {steady}");
+            assert!(output[0].unsigned_abs() < 100, "{mode:?}: starts at {}", output[0]);
         }
     }
     #[test]

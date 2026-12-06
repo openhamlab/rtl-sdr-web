@@ -38,6 +38,9 @@ as GPL-2.0+ WITH Linux-syscall-note. Windows (SetupAPI, WinUSB) and macOS
 ABIs. No kernel or libusb implementation is included.
 
 Web server (web-server/, the rtl-sdr-web program) is GPL-3.0-or-later.
+The frequency display font web-server/web/fonts/DSEG7Classic-Regular.woff2 is
+DSEG v0.46 by keshikan (https://github.com/keshikan/DSEG), licensed under the
+SIL Open Font License 1.1; see web-server/web/fonts/DSEG-LICENSE.txt.
 It contains no code derived from upstream. It links the LAME MP3 encoder
 (https://lame.sourceforge.io/, LGPL-2.0-or-later, by the LAME project
 developers) through the mp3lame-encoder and mp3lame-sys crates (LGPL-3.0),
