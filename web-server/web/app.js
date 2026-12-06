@@ -16,6 +16,9 @@ const history=document.createElement('canvas');
 const modeNames={wbfm:'WBFM',fm:'NFM',am:'AM',usb:'USB',lsb:'LSB'};
 const bandwidths={wbfm:180000,fm:15000,am:12000,usb:3000,lsb:3000};
 const mhz=hz=>(hz/1e6).toFixed(2);
+const frequencyText=hz=>(hz/1e6).toFixed(6).replace(/(\.\d\d\d*?)0+$/,'$1');
+const tuningSteps={wbfm:10000,fm:6250,am:1000,usb:100,lsb:100};
+const snap=hz=>Math.round(hz/tuningSteps[settings.mode])*tuningSteps[settings.mode];
 const bandColors={broadcast:'#57dcb5',amateur:'#75bbff',aviation:'#dcbf72',marine:'#5fc7e8',satellite:'#c39bff',utility:'#f69c81'};
 const bands=[
   [148.5e3,283.5e3,'LW broadcast','LW','broadcast','am',12000],
@@ -84,7 +87,7 @@ function selectBandwidth(){
 }
 function selectValue(id,value){const el=$(id),text=String(value);if(![...el.options].some(o=>o.value===text))el.add(new Option(text,text));el.value=text;}
 function syncControls(){
-  if(document.activeElement!==$('frequency'))$('frequency').value=(settings.tune_hz/1e6).toFixed(6).replace(/(\.\d\d\d*?)0+$/,'$1');
+  if(document.activeElement!==$('frequency'))$('frequency').value=frequencyText(settings.tune_hz);
   fitFrequency();
   selectValue('mode',settings.mode);selectBandwidth();selectValue('sample-rate',settings.sample_rate);selectValue('gain',settings.gain===null?'auto':settings.gain);
   $('ppm').value=settings.ppm;$('bias').checked=settings.bias_tee;$('squelch').value=settings.squelch_db;
@@ -240,13 +243,13 @@ function panTo(center){
 {
   const canvas=$('waterfall');let start=null;
   canvas.addEventListener('pointerdown',event=>{if(event.button===0)start=event.clientX;});
-  canvas.addEventListener('pointerup',event=>{if(start!==null&&Math.abs(event.clientX-start)<=3)tune(frequencyAt(canvas,event));start=null;});
+  canvas.addEventListener('pointerup',event=>{if(start!==null&&Math.abs(event.clientX-start)<=3)tune(snap(frequencyAt(canvas,event)));start=null;});
   canvas.addEventListener('pointercancel',()=>{start=null;});
 }
 for(const canvas of [$('spectrum'),$('waterfall')]){
   canvas.addEventListener('keydown',event=>{
     if(!['ArrowLeft','ArrowRight'].includes(event.key))return;
-    event.preventDefault();const step=event.shiftKey?10000:settings.mode==='wbfm'?1000:100;tune(settings.tune_hz+(event.key==='ArrowRight'?step:-step));
+    event.preventDefault();const step=tuningSteps[settings.mode]*(event.shiftKey?10:1);tune(snap(settings.tune_hz)+(event.key==='ArrowRight'?step:-step));
   });
 }
 {
@@ -291,18 +294,18 @@ for(const canvas of [$('spectrum'),$('waterfall')]){
     if(Math.abs(event.clientX-drag.x)>3)drag.moved=true;
     if(!drag.moved)return;
     const delta=(event.clientX-drag.x)/drag.width*drag.span;
-    if(drag.kind==='channel')tune(drag.tune+delta);
+    if(drag.kind==='channel')tune(snap(drag.tune+delta));
     else if(drag.kind==='left')setBandwidth(settings.mode==='lsb'?settings.tune_hz-frequencyAt(canvas,event):2*Math.abs(settings.tune_hz-frequencyAt(canvas,event)));
     else if(drag.kind==='right')setBandwidth(settings.mode==='usb'?frequencyAt(canvas,event)-settings.tune_hz:2*Math.abs(frequencyAt(canvas,event)-settings.tune_hz));
     else if(drag.kind==='background')panTo(drag.view-delta);
-    else{const before=visibleRange();settings.center_hz=Math.max(1,Math.min(2200000000,Math.round(drag.center-delta)));settings.tune_hz=Math.max(1,Math.min(2200000000,Math.round(drag.tune-delta)));viewCenter=zoom===1?settings.center_hz:drag.view-delta;clampView();remapHistory(before);queueSettings();}
+    else{const before=visibleRange();settings.center_hz=Math.max(1,Math.min(2200000000,Math.round(drag.center-delta)));settings.tune_hz=Math.max(1,Math.min(2200000000,snap(drag.tune-delta)));viewCenter=zoom===1?settings.center_hz:drag.view-delta;clampView();remapHistory(before);queueSettings();}
   });
   const release=event=>{
     pointers.delete(event.pointerId);
     if(pinch){if(!pointers.size)pinch=null;return;}
     if(!drag)return;
     dragging=false;
-    if(!drag.moved&&drag.kind!=='left'&&drag.kind!=='right'&&drag.kind!=='channel')tune(frequencyAt(canvas,event));
+    if(!drag.moved&&drag.kind!=='left'&&drag.kind!=='right'&&drag.kind!=='channel')tune(snap(frequencyAt(canvas,event)));
     drag=null;canvas.style.cursor=cursors[hitTest(canvas,event)];if(dirty)sendSettings();
   };
   canvas.addEventListener('pointerup',release);canvas.addEventListener('pointercancel',release);
@@ -438,7 +441,7 @@ function feedAudio(samples,rate){
   const player=audioContext.createBufferSource();player.buffer=buffer;player.connect(audioContext.destination);fallbackPlayers.add(player);player.onended=()=>fallbackPlayers.delete(player);player.start(audioFallbackNext);audioFallbackNext+=buffer.duration;
   $('audio-buffer').textContent=`${Math.round((audioFallbackNext-now)*1000)} ms`;
 }
-const presetName=()=>`${modeNames[settings.mode]} ${mhz(settings.tune_hz)} MHz`;
+const presetName=()=>`${modeNames[settings.mode]} ${frequencyText(settings.tune_hz)} MHz`;
 const isCurrent=p=>p.tune_hz===settings.tune_hz&&p.mode===settings.mode&&p.bandwidth===settings.bandwidth;
 function renderPresets(){
   const modes=[...$('mode').options].map(option=>option.value);
@@ -450,7 +453,7 @@ function renderPresets(){
     }
     const item=document.createElement('li'),load=document.createElement('button'),name=document.createElement('span'),meta=document.createElement('small'),remove=document.createElement('button'),edit=document.createElement('button'),actions=document.createElement('div');
     name.textContent=preset.name;
-    meta.textContent=`${mhz(preset.tune_hz)} MHz · ${preset.gain===null?'AGC':`${(preset.gain/10).toFixed(1)} dB`}`;
+    meta.textContent=`${frequencyText(preset.tune_hz)} MHz · ${preset.gain===null?'AGC':`${(preset.gain/10).toFixed(1)} dB`}`;
     load.type='button';load.className='preset-load';load.append(name,meta);load.addEventListener('click',()=>loadPreset(preset));
     remove.type='button';remove.className='preset-delete';remove.textContent='×';remove.setAttribute('aria-label',`Delete ${preset.name}`);remove.addEventListener('click',()=>deletePreset(preset));
     edit.type='button';edit.className='preset-edit';edit.textContent='✎';edit.title='Rename';edit.setAttribute('aria-label',`Rename ${preset.name}`);edit.addEventListener('click',()=>editPreset(preset));
@@ -459,7 +462,7 @@ function renderPresets(){
   const groups=[];
   presets.forEach((preset,i)=>{
     if(i===0||presets[i-1].mode!==preset.mode){const group=document.createElement('optgroup');group.label=$('mode').querySelector(`option[value="${preset.mode}"]`)?.textContent||modeNames[preset.mode];groups.push(group);}
-    groups.at(-1).append(new Option(`${preset.name} · ${mhz(preset.tune_hz)} MHz`,String(i)));
+    groups.at(-1).append(new Option(`${preset.name} · ${frequencyText(preset.tune_hz)} MHz`,String(i)));
   });
   $('preset-select').replaceChildren(new Option(presets.length?'Saved channels':'No saved channels',''),...groups);
   $('preset-select').disabled=!presets.length;
