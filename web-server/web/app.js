@@ -16,6 +16,63 @@ const history=document.createElement('canvas');
 const modeNames={wbfm:'WBFM',fm:'NFM',am:'AM',usb:'USB',lsb:'LSB'};
 const bandwidths={wbfm:180000,fm:15000,am:12000,usb:3000,lsb:3000};
 const mhz=hz=>(hz/1e6).toFixed(2);
+const bandColors={broadcast:'#57dcb5',amateur:'#75bbff',aviation:'#dcbf72',marine:'#5fc7e8',satellite:'#c39bff',utility:'#f69c81'};
+const bands=[
+  [148.5e3,283.5e3,'LW broadcast','LW','broadcast','am',12000],
+  [526.5e3,1705e3,'MW AM broadcast','MW','broadcast','am',12000],
+  [1.8e6,2e6,'160 m amateur','160m','amateur','lsb',3000],
+  [2.3e6,2.495e6,'120 m shortwave','120m','broadcast','am',6000],
+  [3.2e6,3.4e6,'90 m shortwave','90m','broadcast','am',6000],
+  [3.5e6,4e6,'80 m amateur','80m','amateur','lsb',3000],
+  [3.9e6,4e6,'75 m shortwave','75m','broadcast','am',6000],
+  [4.75e6,5.06e6,'60 m shortwave','60m','broadcast','am',6000],
+  [5.3515e6,5.3665e6,'60 m amateur','60m','amateur','usb',3000],
+  [5.9e6,6.2e6,'49 m shortwave','49m','broadcast','am',6000],
+  [7e6,7.3e6,'40 m amateur','40m','amateur','lsb',3000],
+  [7.2e6,7.45e6,'41 m shortwave','41m','broadcast','am',6000],
+  [9.4e6,9.9e6,'31 m shortwave','31m','broadcast','am',6000],
+  [10.1e6,10.15e6,'30 m amateur','30m','amateur','usb',3000],
+  [11.6e6,12.1e6,'25 m shortwave','25m','broadcast','am',6000],
+  [13.57e6,13.87e6,'22 m shortwave','22m','broadcast','am',6000],
+  [14e6,14.35e6,'20 m amateur','20m','amateur','usb',3000],
+  [15.1e6,15.8e6,'19 m shortwave','19m','broadcast','am',6000],
+  [17.48e6,17.9e6,'16 m shortwave','16m','broadcast','am',6000],
+  [18.068e6,18.168e6,'17 m amateur','17m','amateur','usb',3000],
+  [18.9e6,19.02e6,'15 m shortwave','15m','broadcast','am',6000],
+  [21e6,21.45e6,'15 m amateur','15m','amateur','usb',3000],
+  [21.45e6,21.85e6,'13 m shortwave','13m','broadcast','am',6000],
+  [24.89e6,24.99e6,'12 m amateur','12m','amateur','usb',3000],
+  [25.67e6,26.1e6,'11 m shortwave','11m','broadcast','am',6000],
+  [26.965e6,27.405e6,'CB radio','CB','utility','am',12000],
+  [28e6,29.7e6,'10 m amateur','10m','amateur','usb',3000],
+  [50e6,54e6,'6 m amateur','6m','amateur','usb',3000],
+  [87.5e6,108e6,'FM broadcast','FM','broadcast','wbfm',180000],
+  [108e6,118e6,'Air navigation (VOR/ILS)','NAV','aviation','am',12000],
+  [118e6,137e6,'Airband voice (AM)','Air','aviation','am',12000],
+  [137e6,138e6,'Weather satellites (NOAA/Meteor)','WXSat','satellite','fm',40000],
+  [144e6,148e6,'2 m amateur','2m','amateur','fm',15000],
+  [156e6,162.025e6,'Marine VHF','Marine','marine','fm',15000],
+  [162.4e6,162.55e6,'NOAA weather radio','WX','utility','fm',15000],
+  [174e6,240e6,'DAB / VHF TV band III','DAB','broadcast'],
+  [222e6,225e6,'1.25 m amateur','1.25m','amateur','fm',15000],
+  [225e6,400e6,'Military airband','MilAir','aviation','am',12000],
+  [420e6,450e6,'70 cm amateur','70cm','amateur','fm',15000],
+  [433.05e6,434.79e6,'ISM 433 MHz (LPD, sensors)','ISM433','utility'],
+  [446e6,446.2e6,'PMR446','PMR','utility','fm',12000],
+  [462.55e6,467.725e6,'FRS / GMRS','FRS','utility','fm',12000],
+  [470e6,694e6,'UHF TV','TV','broadcast'],
+  [863e6,870e6,'ISM 868 MHz (LoRa, sensors)','ISM868','utility'],
+  [902e6,928e6,'ISM 915 MHz (LoRa, sensors)','ISM915','utility'],
+  [1087e6,1093e6,'ADS-B / Mode S 1090 MHz','ADS-B','aviation'],
+  [1240e6,1300e6,'23 cm amateur','23cm','amateur','fm',15000],
+  [1420e6,1421e6,'Hydrogen line (radio astronomy)','H-line','satellite'],
+  [1525e6,1559e6,'L-band satellite (Inmarsat)','L-band','satellite'],
+  [1574.4e6,1576.4e6,'GPS L1','GPS','satellite'],
+  [1616e6,1626.5e6,'Iridium','Iridium','satellite'],
+].map(([low,high,name,short,kind,mode,bandwidth])=>({low,high,name,short,kind,mode,bandwidth,lane:0}));
+{const ends=[];for(const band of bands){band.lane=ends.findIndex(end=>end<=band.low);if(band.lane<0)band.lane=ends.length;ends[band.lane]=band.high;}}
+bands.sort((a,b)=>(b.high-b.low)-(a.high-a.low));
+const bandAt=hz=>bands.findLast(band=>hz>=band.low&&hz<=band.high);
 function notice(message,kind=''){ $('notice').textContent=message;$('notice').className=kind;$('notice').hidden=connected&&kind!=='error'; }
 const maxZoom=32,edgeGrab=6;
 function selectBandwidth(){
@@ -32,7 +89,7 @@ function syncControls(){
   selectValue('mode',settings.mode);selectBandwidth();selectValue('sample-rate',settings.sample_rate);selectValue('gain',settings.gain===null?'auto':settings.gain);
   $('ppm').value=settings.ppm;$('bias').checked=settings.bias_tee;$('squelch').value=settings.squelch_db;
   $('squelch-value').textContent=settings.squelch_db<=-100?'Off':`${settings.squelch_db} dBFS`;
-  $('band-label').textContent=settings.tune_hz>=87.5e6&&settings.tune_hz<=108e6?'FM broadcast band':settings.tune_hz<30e6?'HF band':settings.tune_hz<300e6?'VHF band':'UHF band';
+  $('band-label').textContent=bandAt(settings.tune_hz)?.name||(settings.tune_hz<30e6?'HF band':settings.tune_hz<300e6?'VHF band':'UHF band');
   $('selection-label').textContent=`${modeNames[settings.mode]} · ${settings.bandwidth/1000} kHz`;
   $('session-center').textContent=`${mhz(settings.center_hz)} MHz`;
   clampView();
@@ -111,10 +168,16 @@ function queueSettings(){dirty=true;if(!dragging&&!timer)timer=setTimeout(sendSe
 function channelMargins(){return settings.mode==='usb'?[0,settings.bandwidth]:settings.mode==='lsb'?[settings.bandwidth,0]:[settings.bandwidth/2,settings.bandwidth/2];}
 function tune(hz){
   hz=Math.max(1,Math.min(2200000000,Math.round(hz)));
+  applyBandMode(hz);
   const before=visibleRange(),[left,right]=channelMargins(),half=settings.sample_rate/2;
   if(hz-left<settings.center_hz-half||hz+right>settings.center_hz+half){settings.center_hz=hz;viewCenter=hz;}
   settings.tune_hz=hz;if(zoom>1&&Math.abs(hz-viewCenter)>settings.sample_rate/zoom/2)viewCenter=hz;
   clampView();remapHistory(before);queueSettings();
+}
+function applyBandMode(hz){
+  const band=bandAt(hz);
+  if(!$('auto-mode').checked||!band?.mode||band===bandAt(settings.tune_hz))return;
+  settings.mode=band.mode;settings.bandwidth=Math.min(band.bandwidth,maxBandwidth());
 }
 function keepChannelInBand(){
   const [left,right]=channelMargins(),half=settings.sample_rate/2;
@@ -126,6 +189,8 @@ function setBandwidth(hz){
   keepChannelInBand();queueSettings();
 }
 $('tuning-form').addEventListener('submit',event=>{event.preventDefault();const hz=Number($('frequency').value)*1e6;if(Number.isFinite(hz))tune(hz);});
+$('auto-mode').checked=localStorage.getItem('rtl-auto-mode')!=='off';
+$('auto-mode').addEventListener('change',()=>localStorage.setItem('rtl-auto-mode',$('auto-mode').checked?'on':'off'));
 $('mode').addEventListener('change',()=>{settings.mode=$('mode').value;settings.bandwidth=bandwidths[settings.mode];queueSettings();});
 $('bandwidth').addEventListener('change',()=>{if($('bandwidth').value!=='custom')setBandwidth(Number($('bandwidth').value));});
 $('sample-rate').addEventListener('change',()=>{const before=visibleRange();settings.sample_rate=Number($('sample-rate').value);settings.bandwidth=Math.min(settings.bandwidth,maxBandwidth());settings.center_hz=settings.tune_hz;viewCenter=settings.center_hz;clampView();remapHistory(before);queueSettings();});
@@ -280,7 +345,23 @@ function draw(sourceSettings=settings){
   $('selection-label').style.left=`${Math.max(4,Math.min(80,labelX))}%`;
   const ruler=$('ruler'),r=ruler.getContext('2d');r.fillStyle='#111c27';r.fillRect(0,0,ruler.width,ruler.height);r.font=`${10*scale}px ui-monospace,monospace`;r.fillStyle='#91a7b9';r.textAlign='center';
   const raw=span/7,power=10**Math.floor(Math.log10(raw)),step=[1,2,5,10].map(v=>v*power).find(v=>v>=raw);
-  for(let hz=Math.ceil(low/step)*step;hz<=low+span;hz+=step){const x=(hz-low)/span*ruler.width;r.strokeStyle='#3b5265';r.beginPath();r.moveTo(x,0);r.lineTo(x,6*scale);r.stroke();r.fillText((hz/1e6).toFixed(span<200000?4:3),x,23*scale);}
+  for(let hz=Math.ceil(low/step)*step;hz<=low+span;hz+=step){const x=(hz-low)/span*ruler.width;r.strokeStyle='#3b5265';r.beginPath();r.moveTo(x,0);r.lineTo(x,6*scale);r.stroke();r.fillText((hz/1e6).toFixed(span<200000?4:3),x,20*scale);}
+  drawBands(r,ruler.width,low,span,scale);
+}
+function drawBands(r,width,low,span,scale){
+  const high=low+span,visible=bands.filter(band=>band.high>=low&&band.low<=high),stacked=new Set(visible.map(band=>band.lane)).size>1;
+  r.textBaseline='middle';r.font=`${10*scale}px ui-sans-serif,system-ui,sans-serif`;
+  for(const band of visible){
+    const height=(stacked?13:16)*scale,top=(stacked?28+band.lane*15:35)*scale;
+    const x0=Math.max(0,(band.low-low)/span*width),x1=Math.min(width,(band.high-low)/span*width),color=bandColors[band.kind];
+    r.fillStyle=`${color}26`;r.fillRect(x0,top,x1-x0,height);
+    r.fillStyle=color;
+    if(band.low>=low)r.fillRect(x0,top,scale,height);
+    if(band.high<=high)r.fillRect(x1-scale,top,scale,height);
+    const label=[band.name,band.short].find(text=>r.measureText(text).width+8*scale<=x1-x0);
+    if(label)r.fillText(label,(x0+x1)/2,top+height/2);
+  }
+  r.textBaseline='alphabetic';
 }
 function palette(db){
   const t=Math.max(0,Math.min(1,(db+100)/80));
@@ -361,12 +442,13 @@ function renderPresets(){
     if(i===0||presets[i-1].mode!==preset.mode){
       const heading=document.createElement('li');heading.className='preset-group';heading.textContent=$('mode').querySelector(`option[value="${preset.mode}"]`)?.textContent||modeNames[preset.mode];rows.push(heading);
     }
-    const item=document.createElement('li'),load=document.createElement('button'),name=document.createElement('span'),meta=document.createElement('small'),remove=document.createElement('button');
+    const item=document.createElement('li'),load=document.createElement('button'),name=document.createElement('span'),meta=document.createElement('small'),remove=document.createElement('button'),edit=document.createElement('button'),actions=document.createElement('div');
     name.textContent=preset.name;
     meta.textContent=`${mhz(preset.tune_hz)} MHz · ${preset.gain===null?'AGC':`${(preset.gain/10).toFixed(1)} dB`}`;
     load.type='button';load.className='preset-load';load.append(name,meta);load.addEventListener('click',()=>loadPreset(preset));
     remove.type='button';remove.className='preset-delete';remove.textContent='×';remove.setAttribute('aria-label',`Delete ${preset.name}`);remove.addEventListener('click',()=>deletePreset(preset));
-    item.append(load,remove);rows.push(item);return rows;
+    edit.type='button';edit.className='preset-edit';edit.textContent='✎';edit.title='Rename';edit.setAttribute('aria-label',`Rename ${preset.name}`);edit.addEventListener('click',()=>editPreset(preset));
+    actions.className='preset-actions';actions.append(remove,edit);item.append(load,actions);rows.push(item);return rows;
   }));
   const groups=[];
   presets.forEach((preset,i)=>{
@@ -394,6 +476,11 @@ function loadPreset(preset){
   const before=visibleRange();
   Object.assign(settings,{tune_hz:preset.tune_hz,center_hz:preset.tune_hz,sample_rate:preset.sample_rate,mode:preset.mode,bandwidth:preset.bandwidth,gain:preset.gain,squelch_db:preset.squelch_db});
   viewCenter=settings.center_hz;clampView();remapHistory(before);queueSettings();
+}
+function editPreset(preset){
+  const name=prompt('Rename saved channel',preset.name)?.trim();
+  if(!name||name===preset.name)return;
+  presetRequest(`/presets/${encodeURIComponent(preset.name)}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({...preset,name})});
 }
 function deletePreset(preset){
   if(confirm(`Delete saved channel "${preset.name}"?`))presetRequest(`/presets/${encodeURIComponent(preset.name)}`,{method:'DELETE'});

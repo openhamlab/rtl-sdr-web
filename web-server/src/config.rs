@@ -101,6 +101,27 @@ impl Store {
         }
         self.commit(&mut config, next).await
     }
+    pub async fn update_preset(
+        &self,
+        name: &str,
+        mut preset: Preset,
+    ) -> Result<Vec<Preset>, PresetError> {
+        preset.validate().map_err(PresetError::Invalid)?;
+        let mut config = self.config.lock().await;
+        let mut next = config.presets.clone();
+        let index = next
+            .iter()
+            .position(|p| p.name == name)
+            .ok_or(PresetError::NotFound)?;
+        if preset.name != name && next.iter().any(|p| p.name == preset.name) {
+            return Err(PresetError::Invalid(format!(
+                "a preset named \"{}\" already exists",
+                preset.name
+            )));
+        }
+        next[index] = preset;
+        self.commit(&mut config, next).await
+    }
     pub async fn delete_preset(&self, name: &str) -> Result<Vec<Preset>, PresetError> {
         let mut config = self.config.lock().await;
         let mut next = config.presets.clone();
@@ -150,6 +171,19 @@ pub(crate) async fn save_preset(
         return forbidden();
     }
     let result = gateway.store.save_preset(preset).await;
+    respond(&gateway, result)
+}
+
+pub(crate) async fn update_preset(
+    State(gateway): State<Arc<Gateway>>,
+    headers: HeaderMap,
+    Path(name): Path<String>,
+    Json(preset): Json<Preset>,
+) -> Response {
+    if !same_origin(&headers) {
+        return forbidden();
+    }
+    let result = gateway.store.update_preset(&name, preset).await;
     respond(&gateway, result)
 }
 

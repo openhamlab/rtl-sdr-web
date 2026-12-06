@@ -167,6 +167,9 @@ pub struct Demodulator {
     resample_phase: f64,
     previous_audio: f32,
     level: f32,
+    agc: f32,
+    agc_attack: f32,
+    agc_decay: f32,
 }
 impl Demodulator {
     pub fn new(settings: Settings) -> Self {
@@ -213,7 +216,18 @@ impl Demodulator {
             resample_phase: 0.,
             previous_audio: 0.,
             level: 0.,
+            agc: 0.,
+            agc_attack: 1. - (-1. / (rate * 0.005)).exp(),
+            agc_decay: 1. - (-1. / (rate * 0.5)).exp(),
         }
+    }
+    fn track_level(&mut self, envelope: f32) {
+        let rate = if envelope > self.agc {
+            self.agc_attack
+        } else {
+            self.agc_decay
+        };
+        self.agc += rate * (envelope - self.agc);
     }
     pub fn process(&mut self, iq: &[Complex]) -> Vec<i16> {
         let mut output = Vec::with_capacity(
@@ -254,7 +268,11 @@ impl Demodulator {
                     };
                     cross.atan2(dot) * self.channel_rate / (TAU * deviation)
                 }
-                Mode::Am => value.power().sqrt(),
+                Mode::Am => {
+                    let envelope = value.power().sqrt();
+                    self.track_level(envelope);
+                    envelope / self.agc.max(1e-6) * 0.8
+                }
                 // Restore the selected SSB midpoint to its audio frequency.
                 Mode::Usb | Mode::Lsb => {
                     let restored = value.multiply(self.ssb_oscillator);
@@ -262,7 +280,8 @@ impl Demodulator {
                     let norm = self.ssb_oscillator.power().sqrt().max(1e-9);
                     self.ssb_oscillator.re /= norm;
                     self.ssb_oscillator.im /= norm;
-                    restored.re
+                    self.track_level(value.power().sqrt());
+                    restored.re / self.agc.max(1e-6) * 0.5
                 }
             };
             // A 30 Hz DC blocker, independent of channel sample rate.
@@ -434,6 +453,31 @@ mod tests {
                 audio.iter().any(|v| v.abs() > 300),
                 "{mode:?}: audio too quiet"
             );
+        }
+    }
+    #[test]
+    fn am_and_ssb_audio_is_loud_for_weak_signals() {
+        for mode in [Mode::Fm, Mode::Am, Mode::Usb, Mode::Lsb] {
+            let settings = Settings {
+                mode,
+                bandwidth: if mode == Mode::Am { 12000 } else { 3000 },
+                ..Settings::default()
+            };
+            let mut generator = Simulator::default();
+            let mut demod = Demodulator::new(settings.clone());
+            let mut output = Vec::new();
+            for _ in 0..48 {
+                let weak: Vec<_> = generator
+                    .generate(&settings, 8192)
+                    .into_iter()
+                    .map(|v| Complex::new(v.re * 0.01, v.im * 0.01))
+                    .collect();
+                output.extend(demod.process(&weak));
+            }
+            let audio = &output[output.len() / 2..];
+            let rms = (audio.iter().map(|&v| f64::from(v).powi(2)).sum::<f64>() / audio.len() as f64).sqrt();
+            assert!(rms > 4000., "{mode:?}: rms {rms}");
+            assert!(audio.iter().all(|&v| v.unsigned_abs() < 32000), "{mode:?}: clipping");
         }
     }
     #[test]

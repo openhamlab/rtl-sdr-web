@@ -224,7 +224,7 @@ pub fn app(gateway: Arc<Gateway>) -> Router {
         .route("/style.css",get(||async {asset("text/css; charset=utf-8",include_str!("../web/style.css"))}))
         .route("/audio-worklet.js",get(||async {asset("text/javascript; charset=utf-8",include_str!("../web/audio-worklet.js"))}))
         .route("/images/logo.svg",get(||async {asset("image/svg+xml",include_str!("../web/images/logo.svg"))}))
-        .route("/audio.mp3",get(audio::mp3_stream)).route("/live.m3u8",get(audio::hls_playlist)).route("/live/{segment}",get(audio::hls_segment)).route("/presets",get(config::list_presets).post(config::save_preset)).route("/presets/{name}",axum::routing::delete(config::delete_preset)).route("/health",get(health)).route("/ws",get(upgrade)).with_state(gateway)
+        .route("/audio.mp3",get(audio::mp3_stream)).route("/live.m3u8",get(audio::hls_playlist)).route("/live/{segment}",get(audio::hls_segment)).route("/presets",get(config::list_presets).post(config::save_preset)).route("/presets/{name}",axum::routing::put(config::update_preset).delete(config::delete_preset)).route("/health",get(health)).route("/ws",get(upgrade)).with_state(gateway)
         .layer(axum::middleware::map_response(|mut response:Response|async move {
             let headers=response.headers_mut();
             headers.insert(header::X_CONTENT_TYPE_OPTIONS,"nosniff".parse().unwrap());
@@ -272,6 +272,7 @@ async fn upgrade(
         .max_frame_size(64 * 1024)
         .on_upgrade(move |socket| browser(socket, state))
 }
+const KEEPALIVE: Duration = Duration::from_secs(20);
 async fn browser(socket: WebSocket, state: Arc<Gateway>) {
     let (mut writer, mut reader) = socket.split();
     let mut events = state.events.subscribe();
@@ -323,24 +324,23 @@ async fn browser(socket: WebSocket, state: Arc<Gateway>) {
             }
         }
     });
+    let mut keepalive =
+        tokio::time::interval_at(tokio::time::Instant::now() + KEEPALIVE, KEEPALIVE);
     loop {
-        let json = tokio::select! {
+        let message = tokio::select! {
             event=events.recv()=>match event {
-                Ok(json)=>(*json).clone(),
+                Ok(json)=>Message::Text((*json).clone().into()),
                 Err(broadcast::error::RecvError::Lagged(_))=>{
                     // Drop stale audio with old spectra; the browser keeps a short jitter buffer.
                     continue;
                 },
                 Err(_)=>break,
             },
-            response=response_rx.recv()=>match response {Some(json)=>json,None=>break},
+            response=response_rx.recv()=>match response {Some(json)=>Message::Text(json.into()),None=>break},
+            _=keepalive.tick()=>Message::Ping(Default::default()),
         };
         if !matches!(
-            tokio::time::timeout(
-                Duration::from_secs(2),
-                writer.send(Message::Text(json.into()))
-            )
-            .await,
+            tokio::time::timeout(Duration::from_secs(2), writer.send(message)).await,
             Ok(Ok(()))
         ) {
             break;
@@ -594,6 +594,13 @@ mod tests {
         invalid["bandwidth"] = 900_000.into();
         assert_eq!(request(&gateway, "POST", "/presets", Some(invalid)).await.0, StatusCode::BAD_REQUEST);
         assert_eq!(request(&gateway, "POST", "/presets", Some(preset(" ", 100_000_000))).await.0, StatusCode::BAD_REQUEST);
+        assert_eq!(request(&gateway, "PUT", "/presets/News", Some(preset("Classic FM", 93_900_000))).await.0, StatusCode::BAD_REQUEST);
+        assert_eq!(request(&gateway, "PUT", "/presets/Missing", Some(preset("Other", 93_900_000))).await.0, StatusCode::NOT_FOUND);
+        let (status, body) = request(&gateway, "PUT", "/presets/News", Some(preset("Talk", 93_900_000))).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let list: Vec<Preset> = serde_json::from_str(&body).unwrap();
+        assert_eq!(list.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Classic FM", "Talk"]);
+        request(&gateway, "PUT", "/presets/Talk", Some(preset("News", 93_900_000))).await;
         assert_eq!(request(&gateway, "DELETE", "/presets/Missing", None).await.0, StatusCode::NOT_FOUND);
         let (status, body) = request(&gateway, "DELETE", "/presets/Classic%20FM", None).await;
         assert_eq!(status, StatusCode::OK);
