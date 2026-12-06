@@ -1,14 +1,17 @@
 use crate::Gateway;
 use axum::{
     body::{Body, Bytes},
-    extract::{Path, State},
+    extract::{Path, RawQuery, State},
     http::{header, StatusCode},
     response::{IntoResponse, Response},
 };
 use mp3lame_encoder::{max_required_buffer_size, Bitrate, Builder, Encoder, MonoPcm, Quality};
 use std::{
     collections::VecDeque,
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, Mutex,
+    },
     time::{Duration, Instant},
 };
 use tokio::sync::{broadcast, watch};
@@ -56,7 +59,7 @@ struct AudioSource {
     rate: u32,
 }
 impl AudioSource {
-    fn open(gateway: &Gateway, length: Duration) -> (Self, Vec<i16>) {
+    fn open(gateway: &Gateway, length: Duration, pad: bool) -> (Self, Vec<i16>) {
         let (audio, recent) = {
             let recent = gateway.recent.lock().unwrap();
             let fresh: Vec<_> = recent
@@ -71,7 +74,11 @@ impl AudioSource {
         for chunk in recent.iter().filter(|c| c.rate == rate) {
             preroll.extend_from_slice(&chunk.samples);
         }
-        let target = (rate as u128 * length.as_millis() / 1000) as usize;
+        let target = if pad {
+            (rate as u128 * length.as_millis() / 1000) as usize
+        } else {
+            0
+        };
         preroll.splice(0..0, std::iter::repeat_n(0, target.saturating_sub(preroll.len())));
         let source = Self {
             audio,
@@ -103,8 +110,12 @@ impl AudioSource {
     }
 }
 
-pub(crate) async fn mp3_stream(State(gateway): State<Arc<Gateway>>) -> Response {
-    let (source, preroll) = AudioSource::open(&gateway, MP3_PREROLL);
+pub(crate) async fn mp3_stream(
+    State(gateway): State<Arc<Gateway>>,
+    RawQuery(query): RawQuery,
+) -> Response {
+    let retune = query.is_some_and(|q| q.split('&').any(|p| p == "retune"));
+    let (source, preroll) = AudioSource::open(&gateway, MP3_PREROLL, !retune);
     let encoder = Mp3Encoder {
         rate: source.rate,
         encoder: None,
@@ -136,8 +147,13 @@ struct Segment {
 #[derive(Default)]
 pub(crate) struct Hls {
     segments: Mutex<VecDeque<Segment>>,
+    epoch: AtomicU64,
 }
 impl Hls {
+    pub(crate) fn reset(&self) {
+        self.segments.lock().unwrap().clear();
+        self.epoch.fetch_add(1, Ordering::Relaxed);
+    }
     fn push(&self, segment: Segment) {
         let mut segments = self.segments.lock().unwrap();
         segments.push_back(segment);
@@ -175,9 +191,18 @@ struct Segmenter {
     current_samples: u32,
     start_sample: u64,
     sequence: u64,
+    epoch: u64,
 }
 impl Segmenter {
     fn push(&mut self, rate: u32, samples: &[i16], hls: &Hls) -> Option<()> {
+        let epoch = hls.epoch.load(Ordering::Relaxed);
+        if epoch != self.epoch {
+            self.epoch = epoch;
+            self.start_sample += self.current_samples as u64;
+            self.current_samples = 0;
+            self.current.clear();
+            self.pending.clear();
+        }
         let bytes = self.encoder.encode(rate, samples)?;
         self.pending.extend_from_slice(&bytes);
         let mut offset = 0;
@@ -261,7 +286,7 @@ fn hls(gateway: &Arc<Gateway>) -> Arc<Hls> {
         .hls
         .get_or_init(|| {
             let hls = Arc::new(Hls::default());
-            let (mut source, preroll) = AudioSource::open(gateway, PREROLL);
+            let (mut source, preroll) = AudioSource::open(gateway, PREROLL, true);
             let mut segmenter = Segmenter {
                 encoder: Mp3Encoder {
                     rate: source.rate,
@@ -272,6 +297,7 @@ fn hls(gateway: &Arc<Gateway>) -> Arc<Hls> {
                 current_samples: 0,
                 start_sample: 0,
                 sequence: 0,
+                epoch: 0,
             };
             segmenter.push(source.rate, &preroll, &hls);
             let state = hls.clone();

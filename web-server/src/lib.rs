@@ -113,6 +113,14 @@ impl Gateway {
                     settings: current, ..
                 }) = &mut *self.initial.write().await
                 {
+                    if (current.tune_hz, current.center_hz, current.mode)
+                        != (settings.tune_hz, settings.center_hz, settings.mode)
+                    {
+                        self.recent.lock().unwrap().clear();
+                        if let Some(hls) = self.hls.get() {
+                            hls.reset();
+                        }
+                    }
                     *current = settings.clone();
                 }
             }

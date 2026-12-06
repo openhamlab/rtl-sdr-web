@@ -4,7 +4,7 @@ let settings={center_hz:100000000,tune_hz:100000000,sample_rate:1024000,mode:'wb
 let socket,connected=false,source='',requestId=Date.now()*1024+Math.floor(Math.random()*1024),pendingId=0,dirty=false,timer,zoom=1,viewCenter=100000000,frames=0,lastFrame=0;
 let spectrumData=new Array(2048).fill(-110),audioContext=null,audioNode=null,audioEnabled=false;
 let audioFallbackNext=0;const fallbackPlayers=new Set();
-const streamAudio=matchMedia('(pointer:coarse)').matches,stream=new Audio();let liveHls=stream.canPlayType('application/vnd.apple.mpegurl')!=='',streamRetry=0;
+const streamAudio=matchMedia('(pointer:coarse)').matches,stream=new Audio();let liveHls=stream.canPlayType('application/vnd.apple.mpegurl')!=='',streamRetry=0,streamChannel='';
 let running=true,runPending=0,dragging=false,presets=[],tuningRestored=false;
 const tuningKeys=['tune_hz','sample_rate','mode','bandwidth','gain','squelch_db'];
 function saveTuning(value){document.cookie=`rtl-tuning=${encodeURIComponent(JSON.stringify(Object.fromEntries(tuningKeys.map(key=>[key,value[key]]))))}; max-age=31536000; path=/; SameSite=Lax`;}
@@ -121,7 +121,7 @@ function connect(){
   socket.addEventListener('message',({data})=>{
     let event;try{event=JSON.parse(data);}catch{return;}
     if(event.type==='hello'){
-      const before=visibleRange();settings=event.settings;viewCenter=zoom===1?settings.center_hz:viewCenter;remapHistory(before);source=event.source;pendingId=0;dirty=false;setConnected(true);
+      const before=visibleRange();settings=event.settings;viewCenter=zoom===1?settings.center_hz:viewCenter;remapHistory(before);source=event.source;streamChannel=`${settings.tune_hz}|${settings.center_hz}|${settings.mode}`;pendingId=0;dirty=false;setConnected(true);
       if(event.gains?.length){$('gain').replaceChildren(new Option('Automatic','auto'),...event.gains.map(g=>new Option(`${(g/10).toFixed(1)} dB`,String(g))));}
       $('source').textContent=source.includes('SIMULATOR')?'Synthetic RF · 3 test stations':source;
       $('session-source').textContent=source.includes('SIMULATOR')?'Simulator':'USB receiver';
@@ -138,6 +138,7 @@ function connect(){
       if(event.id===runPending)runPending=0;setRunning(event.running);
     }else if(event.type==='state'){
       saveTuning(event.settings);
+      const channel=`${event.settings.tune_hz}|${event.settings.center_hz}|${event.settings.mode}`;if(channel!==streamChannel){streamChannel=channel;restartStream();}
       if(event.id&&event.id===pendingId)$('notice').hidden=true;
       if(!dirty&&(!pendingId||event.id===pendingId)){const before=visibleRange();settings=event.settings;pendingId=0;if(zoom===1)viewCenter=settings.center_hz;clampView();remapHistory(before);resetAudio();syncControls();}
     }else if(event.type==='frame'){
@@ -231,8 +232,8 @@ function hitTest(canvas,event){
 }
 const cursors={left:'ew-resize',right:'ew-resize',channel:'grab',background:'crosshair'};
 function panTo(center){
-  const view=settings.sample_rate/zoom/2,half=settings.sample_rate/2;
-  center=Math.max(1+view,Math.min(2200000000-view,center));
+  const view=settings.sample_rate/zoom/2,half=settings.sample_rate/2,[left,right]=channelMargins();
+  center=Math.max(1+view,settings.tune_hz+right-2*half+view,Math.min(2200000000-view,settings.tune_hz-left+2*half-view,center));
   const before=visibleRange();
   if(center-view<settings.center_hz-half||center+view>settings.center_hz+half){
     settings.center_hz=Math.round(center-view<settings.center_hz-half?center-view+half:center+view-half);
@@ -388,9 +389,14 @@ function waterfall(sourceSettings){
 
 function resetAudio(){if(audioNode)audioNode.port.postMessage({reset:true});for(const player of fallbackPlayers){try{player.stop();}catch{}}fallbackPlayers.clear();audioFallbackNext=audioContext?.currentTime||0;}
 function showAudio(on){$('audio').textContent=on?'Ⅱ Stop audio':'◖ Start audio';$('audio').setAttribute('aria-pressed',String(on));if(!on)$('audio-buffer').textContent='Stopped';}
-function startStream(){
-  clearTimeout(streamRetry);stream.src=liveHls?'/live.m3u8':`/audio.mp3?t=${Date.now()}`;$('audio-buffer').textContent='Connecting…';
+function startStream(retune=false){
+  clearTimeout(streamRetry);stream.src=liveHls?`/live.m3u8?t=${Date.now()}`:`/audio.mp3?t=${Date.now()}${retune?'&retune':''}`;$('audio-buffer').textContent='Connecting…';
   return stream.play();
+}
+function restartStream(){
+  if(!streamAudio||!audioEnabled)return;
+  stream.pause();clearTimeout(streamRetry);$('audio-buffer').textContent='Retuning…';
+  streamRetry=setTimeout(()=>{if(audioEnabled)startStream(true).catch(()=>{});},liveHls?1200:0);
 }
 function stopStream(){clearTimeout(streamRetry);stream.pause();stream.removeAttribute('src');stream.load();}
 stream.addEventListener('playing',()=>{if(audioEnabled)$('audio-buffer').textContent='Live stream';});
