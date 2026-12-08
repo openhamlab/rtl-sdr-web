@@ -232,8 +232,8 @@ function hitTest(canvas,event){
 }
 const cursors={left:'ew-resize',right:'ew-resize',channel:'grab',background:'crosshair'};
 function panTo(center){
-  const view=settings.sample_rate/zoom/2,half=settings.sample_rate/2,[left,right]=channelMargins();
-  center=Math.max(1+view,settings.tune_hz+right-2*half+view,Math.min(2200000000-view,settings.tune_hz-left+2*half-view,center));
+  const view=settings.sample_rate/zoom/2,half=settings.sample_rate/2;
+  center=Math.max(1+view,Math.min(2200000000-view,center));
   const before=visibleRange();
   if(center-view<settings.center_hz-half||center+view>settings.center_hz+half){
     settings.center_hz=Math.round(center-view<settings.center_hz-half?center-view+half:center+view-half);
