@@ -11,7 +11,7 @@ cargo run --release -p rtl-sdr-rust -- serve --demo
 Terminal 2 — the separate web server:
 
 ```sh
-cargo run --release -p rtl-sdr-web -- --receiver 127.0.0.1:7355
+cargo run --release -p rtl-sdr-web  # connects to a receiver on this machine (127.0.0.1:7355); use --receiver IP:PORT otherwise
 ```
 
 Open **http://127.0.0.1:8090**. Demo mode is explicitly labeled **SIMULATOR**: it generates synthetic stations at 99.8, 100.0, and 100.2 MHz, with a 1 kHz tone at the main station. It does not receive real RF or test USB hardware. Press **Start audio** to permit browser playback.
@@ -30,8 +30,10 @@ Browser controls:
 
 ```sh
 cargo run --release -- list
-cargo run --release -- serve --device 0 --frequency 100M
+cargo run --release -- serve
 ```
+
+`serve` opens device 0 tuned to 100 MHz by default; pass `--device` or `--frequency` to change them.
 
 USB permissions must allow the user to open the device. [rtl-sdr.rules](../rtl-sdr.rules) is copied from upstream; install it in your system's udev rules directory and reconnect the receiver if necessary. If the Linux DVB-T driver (`dvb_usb_rtl28xxu`) has claimed the receiver, `rtl-sdr` detaches it automatically and restores it when the device closes; no other driver is ever detached. Pass `--no-detach` to leave it attached.
 
@@ -39,7 +41,9 @@ For separate machines, bind the receiver to its LAN address and configure the ga
 
 ```sh
 # Receiver machine, for example 192.168.1.10:
-rtl-sdr serve --listen 192.168.1.10:7355 --device 0
+rtl-sdr serve --listen 192.168.1.10:7355
+# or listen on all interfaces:
+rtl-sdr serve --listen 0.0.0.0:7355
 
 # Gateway machine:
 rtl-sdr-web --receiver 192.168.1.10:7355 --listen 127.0.0.1:8090
@@ -48,6 +52,28 @@ rtl-sdr-web --receiver 192.168.1.10:7355 --listen 127.0.0.1:8090
 Services default to loopback. The receiver protocol has no authentication or encryption; use a trusted network or an SSH tunnel. The web server enforces same-origin browser control and limits WebSocket message size and command rate.
 
 To open the console from another device on your trusted LAN, start the gateway with `--listen 0.0.0.0:8090` and visit `http://GATEWAY_IP:8090`.
+
+## Optional: nginx reverse proxy
+
+To serve the console under a host name such as `sdr.test`, proxy it with nginx. WebSocket upgrade headers are required, and `Host` must be forwarded so the gateway's same-origin check passes:
+
+```nginx
+server {
+    listen 80;
+
+    server_name sdr.test;
+
+    location / {
+        proxy_pass http://127.0.0.1:8090;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+    }
+}
+```
+
+Change `proxy_pass` if the gateway was started with a different `--listen` address.
 
 ## Saved channels and remembered tuning
 

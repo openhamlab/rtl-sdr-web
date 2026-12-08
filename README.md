@@ -38,11 +38,11 @@ Download the archive for your platform from the [latest release](https://github.
 tar -xzf rtl-sdr-web-v0.1.0-x86_64-linux-gnu.tar.gz
 cd rtl-sdr-web-v0.1.0-x86_64-linux-gnu
 ./rtl-sdr list
-./rtl-sdr serve --device 0 --frequency 100M
-./rtl-sdr-web --receiver 127.0.0.1:7355
+./rtl-sdr serve
+./rtl-sdr-web  # connects to the receiver on this machine
 ```
 
-Run the receiver and web server in separate terminals, then open http://127.0.0.1:8090 and press **Start audio**. To use it from a phone on your LAN, add `--listen 0.0.0.0:8090` to `rtl-sdr-web` and open `http://<this machine's IP>:8090`.
+Run the receiver and web server in separate terminals, then open http://127.0.0.1:8090 and press **Start audio**. For LAN access, a receiver on another machine, and more options, see [the browser console docs](docs/web.md#use-a-real-receiver).
 
 - **Linux:** to use the dongle without root, install the included udev rules and reconnect it: `sudo cp rtl-sdr.rules /etc/udev/rules.d/ && sudo udevadm control --reload-rules`
 - **Windows:** install the WinUSB driver for the dongle with [Zadig](https://zadig.akeo.ie/), then run `rtl-sdr.exe` and `rtl-sdr-web.exe`.
@@ -62,8 +62,8 @@ The programs are in `target/release`; start them the same way as above:
 
 ```sh
 ./target/release/rtl-sdr list
-./target/release/rtl-sdr serve --device 0 --frequency 100M
-./target/release/rtl-sdr-web --receiver 127.0.0.1:7355
+./target/release/rtl-sdr serve
+./target/release/rtl-sdr-web
 ```
 
 More in the docs: [browser console](docs/web.md), [command-line tools](docs/cli.md), [hardware support](docs/hardware.md), [architecture](docs/architecture.md), and [building and testing](docs/development.md).
