@@ -37,7 +37,6 @@ Download the archive for your platform from the [latest release](https://github.
 ```sh
 tar -xzf rtl-sdr-web-v0.1.0-x86_64-linux-gnu.tar.gz
 cd rtl-sdr-web-v0.1.0-x86_64-linux-gnu
-./rtl-sdr list
 ./rtl-sdr serve
 ./rtl-sdr-web  # connects to the receiver on this machine
 ```
@@ -61,7 +60,6 @@ cargo build --release --workspace --locked
 The programs are in `target/release`; start them the same way as above:
 
 ```sh
-./target/release/rtl-sdr list
 ./target/release/rtl-sdr serve
 ./target/release/rtl-sdr-web
 ```

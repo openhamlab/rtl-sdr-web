@@ -33,7 +33,7 @@ cargo run --release -- list
 cargo run --release -- serve
 ```
 
-`serve` opens device 0 tuned to 100 MHz by default; pass `--device` or `--frequency` to change them.
+`serve` opens device 0 tuned to 100 MHz by default; pass `--device` or `--frequency` to change them. With several receivers connected, `list` shows the index and serial to pass to `--device`.
 
 USB permissions must allow the user to open the device. [rtl-sdr.rules](../rtl-sdr.rules) is copied from upstream; install it in your system's udev rules directory and reconnect the receiver if necessary. If the Linux DVB-T driver (`dvb_usb_rtl28xxu`) has claimed the receiver, `rtl-sdr` detaches it automatically and restores it when the device closes; no other driver is ever detached. Pass `--no-detach` to leave it attached.
 

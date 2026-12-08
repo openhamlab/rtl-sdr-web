@@ -3,6 +3,9 @@
 ## CLI examples
 
 ```sh
+# Connected receivers, with their index and serial for --device:
+rtl-sdr list
+
 # Two seconds of unsigned 8-bit interleaved IQ:
 rtl-sdr capture --frequency 100M --samples 2048000 --output radio.cu8
 
