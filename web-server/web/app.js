@@ -237,7 +237,7 @@ function panTo(center){
   const before=visibleRange();
   if(center-view<settings.center_hz-half||center+view>settings.center_hz+half){
     settings.center_hz=Math.round(center-view<settings.center_hz-half?center-view+half:center+view-half);
-    keepChannelInBand();queueSettings();
+    queueSettings();
   }
   viewCenter=center;clampView();remapHistory(before);syncControls();
 }

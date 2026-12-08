@@ -171,6 +171,7 @@ pub struct Demodulator {
     agc_decay: f32,
     primed: bool,
     fade: f32,
+    in_span: bool,
 }
 impl Demodulator {
     pub fn new(settings: Settings) -> Self {
@@ -200,6 +201,7 @@ impl Demodulator {
         }
         .min(20_000.);
         Self {
+            in_span: settings.channel_in_span(),
             settings,
             oscillator: Complex::new(1., 0.),
             rotation,
@@ -311,7 +313,8 @@ impl Demodulator {
                 let interpolated = (self.previous_audio + (audio - self.previous_audio) * fraction)
                     * self.fade;
                 self.fade = (self.fade + 1. / (AUDIO_RATE as f32 * 0.02)).min(1.);
-                let audible = 10. * self.level.max(1e-12).log10() >= self.settings.squelch_db;
+                let audible =
+                    self.in_span && 10. * self.level.max(1e-12).log10() >= self.settings.squelch_db;
                 output.push(if audible {
                     (interpolated.clamp(-1., 1.) * 30_000.) as i16
                 } else {

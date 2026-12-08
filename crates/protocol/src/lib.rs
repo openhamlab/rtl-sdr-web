@@ -71,17 +71,6 @@ impl Settings {
                 "channel bandwidth must be 1000–200000 Hz and at most half the sample rate".into(),
             );
         }
-        let offset = i64::from(self.tune_hz) - i64::from(self.center_hz);
-        let (left, right) = match self.mode {
-            Mode::Usb => (0, i64::from(self.bandwidth)),
-            Mode::Lsb => (i64::from(self.bandwidth), 0),
-            _ => (i64::from(self.bandwidth / 2), i64::from(self.bandwidth / 2)),
-        };
-        if offset - left < -i64::from(self.sample_rate / 2)
-            || offset + right > i64::from(self.sample_rate / 2)
-        {
-            return Err("selected channel must fit within the displayed receiver span".into());
-        }
         if !(-200..=200).contains(&self.ppm) || self.gain.is_some_and(|g| !(-99..=496).contains(&g))
         {
             return Err("PPM must be -200..200 and gain -99..496 tenths of a dB".into());
@@ -90,6 +79,17 @@ impl Settings {
             return Err("squelch must be -120..0 dBFS".into());
         }
         Ok(())
+    }
+
+    pub fn channel_in_span(&self) -> bool {
+        let offset = i64::from(self.tune_hz) - i64::from(self.center_hz);
+        let (left, right) = match self.mode {
+            Mode::Usb => (0, i64::from(self.bandwidth)),
+            Mode::Lsb => (i64::from(self.bandwidth), 0),
+            _ => (i64::from(self.bandwidth / 2), i64::from(self.bandwidth / 2)),
+        };
+        offset - left >= -i64::from(self.sample_rate / 2)
+            && offset + right <= i64::from(self.sample_rate / 2)
     }
 }
 
@@ -179,14 +179,16 @@ pub async fn receive<R: AsyncRead + Unpin, T: serde::de::DeserializeOwned>(
 mod tests {
     use super::*;
     #[test]
-    fn validation_rejects_bad_rates_and_out_of_span_channels() {
+    fn validation_rejects_bad_rates_and_allows_out_of_span_channels() {
         let mut s = Settings::default();
         assert!(s.validate().is_ok());
+        assert!(s.channel_in_span());
         s.sample_rate = 400_000;
         assert!(s.validate().is_err());
         s.sample_rate = 1_024_000;
         s.tune_hz += 500_000;
-        assert!(s.validate().is_err());
+        assert!(s.validate().is_ok());
+        assert!(!s.channel_in_span());
         s.tune_hz = s.center_hz;
         s.ppm = i32::MIN;
         assert!(s.validate().is_err());
