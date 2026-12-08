@@ -43,10 +43,6 @@ cd rtl-sdr-web-v0.1.0-x86_64-linux-gnu
 
 Run the receiver and web server in separate terminals, then open http://127.0.0.1:8090 and press **Start audio**. For LAN access, a receiver on another machine, and more options, see [the browser console docs](docs/web.md#use-a-real-receiver).
 
-- **Linux:** to use the dongle without root, install the included udev rules and reconnect it: `sudo cp rtl-sdr.rules /etc/udev/rules.d/ && sudo udevadm control --reload-rules`
-- **Windows:** install the WinUSB driver for the dongle with [Zadig](https://zadig.akeo.ie/), then run `rtl-sdr.exe` and `rtl-sdr-web.exe`.
-- **macOS:** the binaries are not signed; clear the download quarantine first with `xattr -dr com.apple.quarantine .` inside the extracted folder.
-
 Windows and macOS builds have not yet been tested with real hardware. Each release also includes the classic `rtl_*` tools, the `librtlsdr` C library with headers, and a `SHA256SUMS` file.
 
 ## 🛠️ Build from Source
